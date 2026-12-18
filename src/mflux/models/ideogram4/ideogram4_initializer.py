@@ -8,6 +8,7 @@ from mflux.callbacks.callback_registry import CallbackRegistry
 from mflux.models.common.config import ModelConfig
 from mflux.models.common.lora.mapping.lora_loader import LoRALoader
 from mflux.models.common.lora.mapping.lora_saver import LoRASaver
+from mflux.models.common.prompt_cache import PromptCache
 from mflux.models.common.resolution.path_resolution import PathResolution
 from mflux.models.common.resolution.prequantized_resolution import PrequantizedResolution
 from mflux.models.common.tokenizer import TokenizerLoader
@@ -58,7 +59,8 @@ class Ideogram4Initializer:
 
     @staticmethod
     def _init_config(model, model_config: ModelConfig, model_path: Path) -> None:
-        model.prompt_cache = {}
+        # Ideogram 4 caches full text+image token sequences in float32 (~200-900 MB per entry).
+        model.prompt_cache = PromptCache(max_size=2)
         model.model_config = model_config
         model.model_path = model_path
         model.callbacks = CallbackRegistry()

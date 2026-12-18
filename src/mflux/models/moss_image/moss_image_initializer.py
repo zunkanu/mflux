@@ -4,6 +4,7 @@ import mflux.models.moss_image.model.moss_image_scheduler  # noqa: F401 - regist
 from mflux.callbacks.callback_registry import CallbackRegistry
 from mflux.models.common.config import ModelConfig
 from mflux.models.common.lora.mapping.lora_loader import LoRALoader
+from mflux.models.common.prompt_cache import PromptCache
 from mflux.models.common.resolution.lora_resolution import LoraResolution
 from mflux.models.common.resolution.path_resolution import PathResolution
 from mflux.models.common.resolution.prequantized_resolution import PrequantizedResolution
@@ -91,7 +92,7 @@ class MOSSImageInitializer:
 
     @staticmethod
     def _init_config(model, model_config: ModelConfig) -> None:
-        model.prompt_cache = {}
+        model.prompt_cache = PromptCache()
         model.model_config = model_config
         model.callbacks = CallbackRegistry()
         model.tiling_config = None

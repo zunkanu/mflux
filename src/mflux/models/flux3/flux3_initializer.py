@@ -4,6 +4,7 @@ from mflux.callbacks.callback_registry import CallbackRegistry
 from mflux.models.common.compute_precision import ComputePrecision
 from mflux.models.common.config import ModelConfig
 from mflux.models.common.lora.mapping.lora_loader import LoRALoader
+from mflux.models.common.prompt_cache import PromptCache
 from mflux.models.common.resolution.prequantized_resolution import PrequantizedResolution
 from mflux.models.common.tokenizer import TokenizerLoader
 from mflux.models.common.weights.loading.loaded_weights import LoadedWeights
@@ -56,7 +57,7 @@ class Flux3Initializer:
 
     @staticmethod
     def _init_config(model, model_config: ModelConfig) -> None:
-        model.prompt_cache = {}
+        model.prompt_cache = PromptCache()
         model.model_config = model_config
         model.callbacks = CallbackRegistry()
         model.tiling_config = None

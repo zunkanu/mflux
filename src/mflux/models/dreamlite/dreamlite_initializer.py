@@ -3,6 +3,7 @@ import mlx.core as mx
 from mflux.callbacks.callback_registry import CallbackRegistry
 from mflux.models.common.compute_precision import ComputePrecision
 from mflux.models.common.config import ModelConfig
+from mflux.models.common.prompt_cache import PromptCache
 from mflux.models.common.resolution.path_resolution import PathResolution
 from mflux.models.common.resolution.prequantized_resolution import PrequantizedResolution
 from mflux.models.common.tokenizer import TokenizerLoader
@@ -33,7 +34,7 @@ class DreamLiteInitializer:
             quantize,
             **PrequantizedResolution.layout(definition),
         )
-        model.prompt_cache = {}
+        model.prompt_cache = PromptCache()
         model.model_config = model_config
         model.callbacks = CallbackRegistry()
         model.tiling_config = None
