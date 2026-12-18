@@ -215,3 +215,22 @@ def test_vae_tiling_options_are_reported_as_ignored_with_ssd_stream(monkeypatch)
     monkeypatch.setattr("sys.argv", ["mflux-generate-moss-image", "--ssd-stream", "--vae-tiling"])
     with pytest.warns(UserWarning, match="--vae-tiling is ignored"):
         CommandLineParser.warn_ignored_options(SSD_STREAM_IGNORED_OPTIONS)
+
+
+def test_active_blocks_clears_trailing_layers_without_prefetching_them(tmp_path):
+    blocks = StreamTestSupport.blocks()
+    StreamTestSupport.save(blocks, tmp_path)
+    streamer = Streamer(cycle=False, active_blocks=2)
+    streamer.wrap(blocks, tmp_path, "layers.")
+
+    read_indices = []
+    original_read = streamer.read
+    streamer.read = lambda block: read_indices.append(block.index) or original_read(block)
+
+    x = mx.random.normal((1, DIM))
+    for active in blocks[:2]:
+        x = active(x)
+
+    assert read_indices == [0, 1]
+    assert streamer.pending == {}
+    assert all(isinstance(block, StreamedBlock) and block.module.weight.size == 1 for block in blocks)
