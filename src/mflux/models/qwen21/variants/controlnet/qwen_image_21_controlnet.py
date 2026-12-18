@@ -9,6 +9,7 @@ from PIL import Image
 
 from mflux.models.common.config.config import Config
 from mflux.models.common.config.model_config import ModelConfig
+from mflux.models.common.prompt_cache import PromptCache
 from mflux.models.common.vae.vae_decode_options import VAEDecodeOptions
 from mflux.models.common.vae.vae_util import VAEUtil
 from mflux.models.common.weights.saving.model_saver import ModelSaver
@@ -198,12 +199,15 @@ class QwenImage21Controlnet(nn.Module):
 
     def _encode_prompt(self, prompt: str) -> tuple[mx.array, mx.array]:
         # Text only: no image goes through the text encoder's vision slots here.
-        if prompt in self.prompt_cache:
-            return self.prompt_cache[prompt]
-        if self.text_encoder is None:
-            raise RuntimeError("The text encoder was released by the memory saver; reload the model for a new prompt.")
-        self.prompt_cache[prompt] = QwenImage21PromptEncoder.encode(prompt, [], self.processor, self.text_encoder)
-        return self.prompt_cache[prompt]
+        hit, cached = PromptCache.get_cached(self.prompt_cache, prompt)
+        if hit and cached is not None:
+            return cached
+        PromptCache.require_encoder(self.text_encoder)
+        return PromptCache.store(
+            self.prompt_cache,
+            prompt,
+            QwenImage21PromptEncoder.encode(prompt, [], self.processor, self.text_encoder),
+        )
 
     def _control_context(
         self,

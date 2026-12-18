@@ -6,6 +6,7 @@ from mlx import nn
 from mflux.models.common.config import ModelConfig
 from mflux.models.common.config.config import Config
 from mflux.models.common.latent_creator.latent_creator import Img2Img, LatentCreator
+from mflux.models.common.prompt_cache import PromptCache
 from mflux.models.common.step_cache.step_cache import StepCache
 from mflux.models.common.vae.vae_decode_options import VAEDecodeOptions
 from mflux.models.common.vae.vae_util import VAEUtil
@@ -208,11 +209,10 @@ class QwenImage21(nn.Module):
                 tokenizer=self.tokenizers["qwen21"],
                 text_encoder=self.text_encoder,
             )
-        if prompt in self.prompt_cache:
-            return self.prompt_cache[prompt]
-        if self.text_encoder is None:
-            raise RuntimeError("The text encoder was released by the memory saver; reload the model for a new prompt.")
+        hit, cached = PromptCache.get_cached(self.prompt_cache, prompt)
+        if hit and cached is not None:
+            return cached
+        PromptCache.require_encoder(self.text_encoder)
         prompt_embeds, _ = self.text_encoder.encode(prompt, [], self.processor)
         encoded = (prompt_embeds, mx.ones(prompt_embeds.shape[:2], dtype=mx.int32))
-        self.prompt_cache[prompt] = encoded
-        return encoded
+        return PromptCache.store(self.prompt_cache, prompt, encoded)

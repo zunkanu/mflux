@@ -9,6 +9,7 @@ from mflux.cli.defaults.defaults import model_inference_steps
 from mflux.models.common.cfg_end.cfg_end import CfgEnd
 from mflux.models.common.config.config import Config
 from mflux.models.common.config.model_config import ModelConfig
+from mflux.models.common.prompt_cache import PromptCache
 from mflux.models.common.schedulers.flow_match_euler_discrete_scheduler import FlowMatchEulerDiscreteScheduler
 from mflux.models.common.step_cache.step_cache import StepCache
 from mflux.models.common.vae.vae_decode_options import VAEDecodeOptions
@@ -209,10 +210,17 @@ class _Fibo2Core(nn.Module):
     def _encode_prompt(self, prompt: str, images: list[Image.Image] | None = None) -> mx.array:
         # A prompt with images is encoded each time; text alone is cached
         if images:
+            PromptCache.require_encoder(self.text_encoder)
             return Fibo2PromptEncoder.encode_prompt(prompt, self.processor, self.text_encoder, images)
-        if prompt not in self.prompt_cache:
-            self.prompt_cache[prompt] = Fibo2PromptEncoder.encode_prompt(prompt, self.processor, self.text_encoder)
-        return self.prompt_cache[prompt]
+        hit, cached = PromptCache.get_cached(self.prompt_cache, prompt)
+        if hit and cached is not None:
+            return cached
+        PromptCache.require_encoder(self.text_encoder)
+        return PromptCache.store(
+            self.prompt_cache,
+            prompt,
+            Fibo2PromptEncoder.encode_prompt(prompt, self.processor, self.text_encoder),
+        )
 
     def _predict(
         self,

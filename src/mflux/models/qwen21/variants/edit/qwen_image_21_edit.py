@@ -13,6 +13,7 @@ from PIL import Image
 from mflux.callbacks.shutdown_state import ShutdownState
 from mflux.models.common.config import ModelConfig
 from mflux.models.common.config.config import Config
+from mflux.models.common.prompt_cache import PromptCache
 from mflux.models.common.step_cache.step_cache import StepCache as StepReuse
 from mflux.models.common.vae.vae_decode_options import VAEDecodeOptions
 from mflux.models.common.vae.vae_util import VAEUtil
@@ -517,14 +518,15 @@ class QwenImage21Edit(nn.Module):
         return white.resize(size, Image.Resampling.BICUBIC)
 
     def _encode_prompt(self, prompt: str, images: list[Image.Image]) -> tuple[mx.array, mx.array]:
-        if not images and prompt in self.prompt_cache:
-            return self.prompt_cache[prompt]
-        if self.text_encoder is None:
-            raise RuntimeError("The text encoder was released by the memory saver; reload the model for a new prompt.")
+        if not images:
+            hit, cached = PromptCache.get_cached(self.prompt_cache, prompt)
+            if hit and cached is not None:
+                return cached
+        PromptCache.require_encoder(self.text_encoder)
         if self.small_text_encoder:
             encoded = self.text_encoder.encode(prompt, images, self.processor)
         else:
             encoded = QwenImage21PromptEncoder.encode(prompt, images, self.processor, self.text_encoder)
         if not images:
-            self.prompt_cache[prompt] = encoded
+            return PromptCache.store(self.prompt_cache, prompt, encoded)
         return encoded

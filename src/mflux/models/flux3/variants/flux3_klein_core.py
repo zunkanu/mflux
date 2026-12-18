@@ -6,6 +6,7 @@ from mlx import nn
 from mflux.cli.defaults import defaults as ui_defaults
 from mflux.models.common.config.config import Config
 from mflux.models.common.config.model_config import ModelConfig
+from mflux.models.common.prompt_cache import PromptCache
 from mflux.models.common.vae.vae_decode_options import VAEDecodeOptions
 from mflux.models.common.weights.saving.model_saver import ModelSaver
 from mflux.models.flux2.model.flux2_text_encoder.qwen3_text_encoder import Qwen3TextEncoder
@@ -155,13 +156,19 @@ class _Flux3KleinCore(nn.Module):
         return num_inference_steps, ui_defaults.GUIDANCE_SCALE if guidance is None else float(guidance)
 
     def _encode_prompt(self, prompt: str) -> tuple[mx.array, mx.array]:
-        if prompt not in self.prompt_cache:
-            self.prompt_cache[prompt] = Flux3PromptEncoder.encode_prompt(
+        hit, cached = PromptCache.get_cached(self.prompt_cache, prompt)
+        if hit and cached is not None:
+            return cached
+        PromptCache.require_encoder(self.text_encoder)
+        return PromptCache.store(
+            self.prompt_cache,
+            prompt,
+            Flux3PromptEncoder.encode_prompt(
                 prompt=prompt,
                 tokenizer=self.tokenizers["qwen3_vl"],
                 text_encoder=self.text_encoder,
-            )
-        return self.prompt_cache[prompt]
+            ),
+        )
 
     def _decode_latents(self, latents: mx.array, h: int, w: int) -> mx.array:
         return Flux3LatentCreator.decode_tokens(self.vae, latents, h, w, tiling_config=self.tiling_config)

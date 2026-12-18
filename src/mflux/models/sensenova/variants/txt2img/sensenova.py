@@ -3,6 +3,7 @@ from mlx import nn
 
 from mflux.models.common.config.config import Config
 from mflux.models.common.config.model_config import ModelConfig
+from mflux.models.common.prompt_cache import PromptCache
 from mflux.models.common.weights.saving.model_saver import ModelSaver
 from mflux.models.sensenova.latent_creator.sensenova_latent_creator import SenseNovaLatentCreator
 from mflux.models.sensenova.model.sensenova_scheduler.sensenova_scheduler import SenseNovaScheduler
@@ -129,23 +130,33 @@ class SenseNova(nn.Module):
         )
 
     def _encode_prompt(self, prompt: str) -> Prefix:
-        if prompt not in self.prompt_cache:
-            self.prompt_cache[prompt] = SenseNovaPromptEncoder.encode_prompt(
+        hit, cached = PromptCache.get_cached(self.prompt_cache, prompt)
+        if hit and cached is not None:
+            return cached
+        PromptCache.require_encoder(self.text_encoder)
+        return PromptCache.store(
+            self.prompt_cache,
+            prompt,
+            SenseNovaPromptEncoder.encode_prompt(
                 prompt=prompt,
                 tokenizer=self.tokenizers["sensenova"],
                 text_encoder=self.text_encoder,
-            )
-            mx.eval(self.prompt_cache[prompt][0])
-        return self.prompt_cache[prompt]
+            ),
+        )
 
     def _encode_uncond(self) -> Prefix:
-        if SenseNova.UNCOND_KEY not in self.prompt_cache:
-            self.prompt_cache[SenseNova.UNCOND_KEY] = SenseNovaPromptEncoder.encode_negative_prompt(
+        hit, cached = PromptCache.get_cached(self.prompt_cache, SenseNova.UNCOND_KEY)
+        if hit and cached is not None:
+            return cached
+        PromptCache.require_encoder(self.text_encoder)
+        return PromptCache.store(
+            self.prompt_cache,
+            SenseNova.UNCOND_KEY,
+            SenseNovaPromptEncoder.encode_negative_prompt(
                 tokenizer=self.tokenizers["sensenova"],
                 text_encoder=self.text_encoder,
-            )
-            mx.eval(self.prompt_cache[SenseNova.UNCOND_KEY][0])
-        return self.prompt_cache[SenseNova.UNCOND_KEY]
+            ),
+        )
 
     def _velocity(self, latents: mx.array, model_time: mx.array, noise_scale: float, prefix: Prefix) -> mx.array:
         kv, text_len = prefix

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+from collections.abc import MutableMapping
 from typing import Any
 
 import mlx.core as mx
 import numpy as np
 
+from mflux.models.common.prompt_cache import PromptCache
 from mflux.models.common.tokenizer import Tokenizer
 from mflux.models.ideogram4.model.ideogram4_text_encoder.caption import Ideogram4Caption
 from mflux.models.ideogram4.model.ideogram4_text_encoder.text_encoder import Ideogram4TextEncoder
@@ -91,13 +93,14 @@ class Ideogram4PromptEncoder:
         height: int,
         inputs: dict[str, Any],
         text_encoder: Ideogram4TextEncoder | None,
-        prompt_cache: dict[tuple[str, int, int], mx.array],
+        prompt_cache: MutableMapping[tuple[str, int, int], mx.array],
     ) -> mx.array:
         cache_key = (prompt, width, height)
-        if cache_key in prompt_cache:
-            return prompt_cache[cache_key]
-        if text_encoder is None:
-            raise RuntimeError("Text encoder has been evicted and prompt features are not cached.")
+        hit, cached = PromptCache.get_cached(prompt_cache, cache_key)
+        if hit and cached is not None:
+            return cached
+        PromptCache.require_encoder(text_encoder)
+        assert text_encoder is not None
         attention_mask = (inputs["indicator"] == 3).astype(mx.int32)
         pos_2d = inputs["text_position_ids"][:, :, 0]
         embeds = text_encoder.get_prompt_embeds(
@@ -109,9 +112,7 @@ class Ideogram4PromptEncoder:
         )
         embeds = embeds * attention_mask[..., None].astype(embeds.dtype)
         embeds = embeds.astype(mx.float32)
-        mx.eval(embeds)
-        prompt_cache[cache_key] = embeds
-        return embeds
+        return PromptCache.store(prompt_cache, cache_key, embeds)
 
     @staticmethod
     def negative_inputs(inputs: dict[str, Any], llm_features: mx.array) -> dict[str, mx.array]:

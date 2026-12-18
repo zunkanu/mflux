@@ -7,6 +7,7 @@ from mflux.models.common.config.config import Config
 from mflux.models.common.config.model_config import ModelConfig
 from mflux.models.common.latent_creator.latent_creator import LatentCreator
 from mflux.models.common.pid_decoder.pid_decoder import pid_decode_latents
+from mflux.models.common.prompt_cache import PromptCache
 from mflux.models.common.vae.vae_decode_options import VAEDecodeOptions
 from mflux.models.common.weights.saving.model_saver import ModelSaver
 from mflux.models.ernie_image.ernie_image_initializer import ErnieImageInitializer
@@ -161,8 +162,10 @@ class ErnieImage(nn.Module):
         guidance: float,
     ) -> tuple[mx.array, mx.array]:
         cache_key = (prompt, negative_prompt, guidance)
-        if cache_key in self.prompt_cache:
-            return self.prompt_cache[cache_key]
+        hit, cached = PromptCache.get_cached(self.prompt_cache, cache_key)
+        if hit and cached is not None:
+            return cached
+        PromptCache.require_encoder(self.text_encoder)
 
         tokenizer = self.tokenizers["ernie"]
         if guidance <= 1.0:
@@ -176,9 +179,7 @@ class ErnieImage(nn.Module):
             tokenizer=tokenizer,
             text_encoder=self.text_encoder,
         )
-        mx.eval(text_bth, text_lens)
-        self.prompt_cache[cache_key] = (text_bth, text_lens)
-        return text_bth, text_lens
+        return PromptCache.store(self.prompt_cache, cache_key, (text_bth, text_lens))
 
     def _decode_latents(
         self,

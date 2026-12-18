@@ -3,6 +3,7 @@ from mlx import nn
 
 from mflux.models.common.config.config import Config
 from mflux.models.common.config.model_config import ModelConfig
+from mflux.models.common.prompt_cache import PromptCache
 from mflux.models.common.step_cache.step_cache import StepCache
 from mflux.models.common.weights.saving.model_saver import ModelSaver
 from mflux.models.common_models.qwen3_5 import Qwen35TextModel
@@ -156,11 +157,12 @@ class MOSSImage(nn.Module):
         return uncond + guidance * (cond - uncond)
 
     def _encode_prompt(self, prompt: str) -> mx.array:
-        if prompt not in self.prompt_cache:
-            embeds = MOSSImagePromptEncoder.encode(prompt, self.tokenizers["qwen3_5"], self.text_encoder)
-            mx.eval(embeds)
-            self.prompt_cache[prompt] = embeds
-        return self.prompt_cache[prompt]
+        hit, cached = PromptCache.get_cached(self.prompt_cache, prompt)
+        if hit and cached is not None:
+            return cached
+        PromptCache.require_encoder(self.text_encoder)
+        embeds = MOSSImagePromptEncoder.encode(prompt, self.tokenizers["qwen3_5"], self.text_encoder)
+        return PromptCache.store(self.prompt_cache, prompt, embeds)
 
     def _validate_skip_layers(self, layers: tuple[int, ...]) -> frozenset[int]:
         return MOSSImageTransformer.check_skip_layers(layers, len(self.transformer.layers))

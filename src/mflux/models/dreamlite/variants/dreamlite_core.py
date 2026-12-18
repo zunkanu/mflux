@@ -7,6 +7,7 @@ from PIL import Image
 from mflux.cli.defaults.defaults import model_inference_steps
 from mflux.models.common.config.config import Config
 from mflux.models.common.config.model_config import ModelConfig
+from mflux.models.common.prompt_cache import PromptCache
 from mflux.models.common.schedulers.flow_match_euler_discrete_scheduler import FlowMatchEulerDiscreteScheduler
 from mflux.models.common.vae.vae_util import VAEUtil
 from mflux.models.common.weights.saving.model_saver import ModelSaver
@@ -176,22 +177,27 @@ class _DreamLiteCore(nn.Module):
             negative_embeds = self._encode_edit(negative, image, vision_size) if use_cfg else None
             return prompt_embeds, negative_embeds
         # Cached under the prompt as given, which is the key MemorySaver looks for before it frees the text encoder
-        if prompt not in self.prompt_cache:
-            self.prompt_cache[prompt] = self._encode_generate(DreamLitePromptEncoder.generate_prompt(prompt))
+        hit, prompt_embeds = PromptCache.get_cached(self.prompt_cache, prompt)
+        if not hit or prompt_embeds is None:
+            prompt_embeds = PromptCache.store(
+                self.prompt_cache, prompt, self._encode_generate(DreamLitePromptEncoder.generate_prompt(prompt))
+            )
         negative_embeds = None
         if use_cfg:
             negative_key = (_DreamLiteCore.NEGATIVE_KEY, negative)
-            if negative_key not in self.prompt_cache:
-                self.prompt_cache[negative_key] = self._encode_generate(negative)
-            negative_embeds = self.prompt_cache[negative_key]
-        return self.prompt_cache[prompt], negative_embeds
+            neg_hit, negative_embeds = PromptCache.get_cached(self.prompt_cache, negative_key)
+            if not neg_hit or negative_embeds is None:
+                negative_embeds = PromptCache.store(self.prompt_cache, negative_key, self._encode_generate(negative))
+        return prompt_embeds, negative_embeds
 
     def _encode_generate(self, text: str) -> mx.array:
+        PromptCache.require_encoder(self.text_encoder)
         embeds = DreamLitePromptEncoder.encode_generate(text, self.processor, self.text_encoder)
         mx.eval(embeds)
         return embeds
 
     def _encode_edit(self, text: str, image: Image.Image, vision_size: int) -> mx.array:
+        PromptCache.require_encoder(self.text_encoder)
         embeds = DreamLitePromptEncoder.encode_edit(text, image, vision_size, self.processor, self.text_encoder)
         mx.eval(embeds)
         return embeds

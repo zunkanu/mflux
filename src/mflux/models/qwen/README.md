@@ -48,7 +48,7 @@ You can also call the steps of `mflux-generate-qwen` and `mflux-generate-qwen-ed
 - A process that keeps the model loaded also keeps the text encoder: about 14 GB, or 15.5 GB for edits, which also load its vision part. `--quantize` does not shrink it, because mflux leaves the text encoder in bfloat16 on purpose (about 7 billion parameters at 2 bytes each). The exception is a pre-quantized checkpoint that ships its own quantized text encoder.
 - `--model` takes this command's own names, a repo id or a local path. Another model's built-in name, such as `dev`, raises `ModelConfigError` before any weight is loaded. With a repo id or path, `--base-model` must also name this command's model, by alias or repo id.
 - When `--guidance` is not given, `generate()` uses 3.5 for text-to-image and 2.5 for edits.
-- `QwenImage` keeps each prompt's text embeddings in `model.prompt_cache`, one entry per distinct pair of prompt and negative prompt. A process that stays up and sees many different prompts should clear it now and then with `model.prompt_cache.clear()`, then `gc.collect()` and `mx.clear_cache()`. `QwenImageEdit` does not use that cache.
+- `QwenImage` caches up to 32 recent prompt embeddings in `model.prompt_cache` (least-recently-used eviction), keyed by prompt and negative prompt. A process that keeps the text encoder loaded can clear it at any time with `model.prompt_cache.clear()`, then `gc.collect()` and `mx.clear_cache()`. Do not clear it if `MemorySaver` already released the text encoder and you still need the cached prompt. `QwenImageEdit` does not use that cache.
 </details>
 
 <details>

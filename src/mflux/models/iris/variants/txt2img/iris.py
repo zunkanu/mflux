@@ -5,6 +5,7 @@ from mlx import nn
 
 from mflux.models.common.config.config import Config
 from mflux.models.common.config.model_config import ModelConfig
+from mflux.models.common.prompt_cache import PromptCache
 from mflux.models.common.weights.saving.model_saver import ModelSaver
 from mflux.models.flux2.model.flux2_text_encoder.qwen3_text_encoder import Qwen3TextEncoder
 from mflux.models.iris.iris_initializer import IrisInitializer
@@ -171,13 +172,19 @@ class Iris(nn.Module):
         return model_config
 
     def _encode_prompt(self, prompt: str) -> tuple[mx.array, mx.array]:
-        if prompt not in self.prompt_cache:
-            self.prompt_cache[prompt] = IrisPromptEncoder.encode_prompt(
+        hit, cached = PromptCache.get_cached(self.prompt_cache, prompt)
+        if hit and cached is not None:
+            return cached
+        PromptCache.require_encoder(self.text_encoder)
+        return PromptCache.store(
+            self.prompt_cache,
+            prompt,
+            IrisPromptEncoder.encode_prompt(
                 prompt=prompt,
                 tokenizer=self.tokenizers["qwen3_vl"],
                 text_encoder=self.text_encoder,
-            )
-        return self.prompt_cache[prompt]
+            ),
+        )
 
     def _predict(self, latents: mx.array, model_time: mx.array, cond: mx.array, mask: mx.array) -> mx.array:
         return self.transformer(latents, model_time, cond, mask).astype(mx.float32)
